@@ -281,6 +281,29 @@ dialog h2 { font-size: 1.2rem; margin-bottom: 6px; }
 .laden { display: flex; justify-content: center; padding: 6px 0 4px; }
 .laden .arbeitet { box-shadow: none; }
 .stoerung .knopf { width: 100%; min-height: 44px; margin-top: 14px; }
+
+.anmeldung-karte h2 { margin: 0 0 8px; }
+.zf-text { color: var(--text-2); margin: 0 0 18px; }
+.zf-anmeldung .feld input { height: 54px; width: 100%; min-width: 0; }
+.zf-anmeldung #zf-code { font-size: 1.3rem; letter-spacing: .3em; text-align: center; font-variant-numeric: tabular-nums; }
+.zf-anmeldung #zf-code::placeholder { letter-spacing: normal; font-size: 1rem; }
+.zf-neu { display: grid; justify-items: center; gap: 10px; margin: 0 0 18px; text-align: center; }
+.zf-anders { display: grid; justify-items: center; gap: 8px; }
+.zf-anders p { margin: 0; }
+.zf-qr { display: block; width: 200px; height: 200px; max-width: 100%; object-fit: contain; padding: 10px; border-radius: 16px; background: #FFFFFF; box-shadow: var(--schweben-klein); }
+
+.zf-schluessel { max-width: min(100%, 14.5em); padding: 8px 12px; border-radius: 12px; background: var(--glas-dicht); border: 1px solid var(--glas-karte-rand);
+  font: 600 .98rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; word-spacing: .25em; overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
+.zf-anders .ha-link { margin-top: 2px; }
+
+@media (min-width: 700px) {
+  .anmeldung-karte.zf-weit { width: min(620px, 100%); }
+  .zf-weit .zf-neu { grid-template-columns: auto 1fr; align-items: center; column-gap: 24px; text-align: left; }
+  .zf-weit .zf-anders { justify-items: start; }
+}
+.zf-breit { width: 100%; min-height: 44px; margin-top: 10px; }
+.zf-hilfe { color: var(--text-2); margin: 14px 0 0; line-height: 1.4; }
+.zf-link { width: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
 @media (max-width: 480px) {
   .anmeldung { padding: 16px; }
   .anmeldung-karte { padding: 30px 20px 24px; }
@@ -310,6 +333,31 @@ dialog h2 { font-size: 1.2rem; margin-bottom: 6px; }
       <a class="ha-link klein" href="#halle">App für Produktionsmitarbeiter – Anmeldung mit PIN</a>
     </form>
 
+    
+    <form class="zf-anmeldung" id="anm-zf" autocomplete="off" novalidate hidden>
+      <h2 id="zf-titel">Anmeldung mit Code</h2>
+      <p class="zf-text" id="zf-text"></p>
+      <div class="zf-neu" id="zf-neu" hidden>
+        <img class="zf-qr" id="zf-qr" alt="QR-Code für die Code-App">
+        <div class="zf-anders">
+          <p class="klein zf-text">Scannen geht nicht? Dann gib in der Code-App diesen Schlüssel ein:</p>
+          <p class="zf-schluessel" id="zf-schluessel"></p>
+          <a class="ha-link klein" id="zf-link" hidden>Auf diesem Gerät einrichten</a>
+        </div>
+      </div>
+      <div id="zf-eingabe">
+        <label class="feld" id="zf-wahl" hidden><span>Gerät mit der Code-App</span><select id="zf-geraet"></select></label>
+        <label class="feld"><span>Code aus der Code-App</span>
+          <input type="text" id="zf-code" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="6 Ziffern"></label>
+        <button class="knopf primaer" type="submit" id="zf-knopf">Anmelden</button>
+      </div>
+      <button class="knopf primaer" type="button" id="zf-jetzt" hidden>Jetzt einrichten</button>
+      <p class="hinweis-fehler" id="zf-fehler" role="alert" hidden></p>
+      <button class="knopf zf-breit" type="button" id="zf-spaeter" hidden>Später</button>
+      <p class="klein zf-hilfe" id="zf-hilfe"></p>
+      <button class="ha-link klein zf-link" type="button" id="zf-abbrechen">Abbrechen</button>
+    </form>
+
     <form class="ha-anmeldung" id="anm-halle" autocomplete="off" novalidate hidden>
       <label class="feld"><span>Anmeldename</span>
         <input type="text" id="ha-name" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="40" placeholder="z. B. tmuster"></label>
@@ -331,21 +379,41 @@ dialog h2 { font-size: 1.2rem; margin-bottom: 6px; }
   const SCHLUESSEL = 'sb_publishable_cp7w518rkan33-kzvnU0AA_z1_H0pfP';
   const BUERO_SITZUNG = 'sb-' + new URL(ADRESSE).hostname.split('.')[0] + '-auth-token';
   const HALLE_SITZUNG = 'miniatouring-planungstool-halle-auth';
-  const SPEICHER = { geraetKennung: 'miniatouring.planungstool.halleGeraetKennung', geraet: 'miniatouring.planungstool.halleGeraet', name: 'miniatouring.planungstool.halleName' };
+  const SPEICHER = { geraetKennung: 'miniatouring.planungstool.halleGeraetKennung', geraet: 'miniatouring.planungstool.halleGeraet', name: 'miniatouring.planungstool.halleName', zfGeraet: 'miniatouring.planungstool.codeGeraet' };
   const UEBERGABE = 'miniatouring.erp.anmeldung';
   const APP_SPEICHER = 'miniatouring.planungstool.letzteApp';
   const APPS = ['pl', 'scanner', 'halle'];
   const ABLAGE = 'erp-code';
   const CACHE = 'erp-programm';
-  const FRIST = { kurz: 30000, sperre: 45000, baustein: 60000, programm: 180000 };
+  const FRIST = { kurz: 30000, sperre: 45000, baustein: 60000, programm: 180000, melden: 2000 };
   const $ = (id) => document.getElementById(id);
   const adresse = () => location.hash.replace(/^#/, '').toLowerCase();
   const inHalle = () => adresse() === 'halle';
   const alsApp = () => { try { return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true; } catch (e) { return false; } };
+  const zweistellig = (n) => String(n).padStart(2, '0');
   const TEXT = {
     netz: 'Keine Verbindung zum Server – bitte die Internetverbindung prüfen.',
     laden: 'Das ERP konnte nicht geladen werden. Bitte noch einmal versuchen.',
     kein_zugang: 'Für diesen Zugang ist noch kein aktives Mitarbeiterprofil hinterlegt. Bitte die Geschäftsführung ansprechen.',
+    neu_anmelden: {
+      code: 'Bitte melde dich neu an – dafür brauchst du den Code aus deiner Code-App.',
+      einrichten: 'Bitte melde dich neu an. Danach richtest du die Anmeldung mit Code ein.',
+      sitzung: 'Deine Anmeldung wurde beendet. Bitte melde dich neu an.',
+      '': 'Bitte melde dich neu an.',
+    },
+    zf_code: 'Öffne die Code-App auf deinem Handy und gib den Code für „MINIATOURING ERP“ ein.',
+    zf_frage: 'Schütze deinen Zugang zusätzlich: Beim Anmelden gibst du dann außer dem Passwort einen Code aus einer Code-App auf deinem Handy ein. Das Einrichten dauert etwa zwei Minuten.',
+    zf_pflicht: 'Zum Anmelden brauchst du ab jetzt zusätzlich einen Code aus einer Code-App auf deinem Handy.',
+    zf_neu: 'Scanne den QR-Code mit deiner Code-App (z. B. Google Authenticator oder Microsoft Authenticator) und gib dann den Code ein, den sie anzeigt.',
+    zf_hilfe_code: 'Kein Zugriff auf deine Code-App? Bitte an die Geschäftsführung wenden.',
+    zf_hilfe_neu: 'Noch keine Code-App? Google Authenticator und Microsoft Authenticator gibt es kostenlos im App Store und bei Google Play.',
+    zf_ziffern: 'Der Code hat 6 Ziffern.',
+    zf_falsch: 'Der Code stimmt nicht. Bitte den aktuellen Code aus der Code-App eingeben.',
+    zf_abgelaufen: 'Das hat zu lange gedauert – bitte den aktuellen Code noch einmal eingeben.',
+    zf_zuviel: 'Zu viele Versuche – bitte kurz warten und dann noch einmal versuchen.',
+    zf_geraet_weg: 'Dieses Gerät ist nicht mehr eingerichtet. Bitte melde dich neu an.',
+    zf_fehler: 'Das hat nicht geklappt – bitte noch einmal versuchen.',
+    zf_einrichten_fehler: 'Das Einrichten hat nicht geklappt – bitte noch einmal versuchen.',
   };
 
   function speicher(k, wert) {
@@ -371,17 +439,22 @@ dialog h2 { font-size: 1.2rem; margin-bottom: 6px; }
     const uhr = setTimeout(() => wache.abort(), ms);
     try { return await f(wache.signal); } finally { clearTimeout(uhr); }
   }
-  function senden(pfad, inhalt, token) {
-    const kopf = { apikey: SCHLUESSEL, 'Content-Type': 'application/json' };
+  function senden(pfad, inhalt, token, art, frist) {
+    const kopf = { apikey: SCHLUESSEL };
+    if (inhalt) kopf['Content-Type'] = 'application/json';
     if (token) kopf.Authorization = 'Bearer ' + token;
     if (pfad.startsWith('/auth/')) kopf['X-Supabase-Api-Version'] = '2024-01-01';
-    return mitFrist(FRIST.kurz, async (signal) => {
-      const r = await fetch(ADRESSE + pfad, { method: 'POST', headers: kopf, body: JSON.stringify(inhalt), signal });
+    return mitFrist(frist || FRIST.kurz, async (signal) => {
+      const r = await fetch(ADRESSE + pfad, { method: art || 'POST', headers: kopf, body: inhalt ? JSON.stringify(inhalt) : undefined, signal });
       const text = await r.text();
       let daten = null;
       try { daten = JSON.parse(text); } catch (e) { daten = null; }
       return { ok: r.ok, status: r.status, daten };
     });
+  }
+  const fehlerCode = (a) => { const d = (a && a.daten) || {}; return String(typeof d.code === 'string' ? d.code : d.error_code || ''); };
+  function abmelden(token) {
+    senden('/auth/v1/logout?scope=local', null, token, 'POST', FRIST.melden).catch(() => {  });
   }
 
   function gesperrt(k, f) {
@@ -470,6 +543,7 @@ dialog h2 { font-size: 1.2rem; margin-bottom: 6px; }
   }
   async function programmStarten(sitzung) {
     const a = await senden('/rest/v1/rpc/erp_fassung_aktuell', {}, sitzung.s.access_token);
+    if (!a.ok && a.daten && a.daten.code === 'MTR75') return 'mtr75:' + String(a.daten.hint || '');
     if (a.status === 401) return 'abgelaufen';
     if (a.ok && a.daten && a.daten.kein_zugang === true) return 'kein_zugang';
     if (!a.ok || !a.daten || !a.daten.pruefwert || !a.daten.pfad) throw new Error('laden');
@@ -487,13 +561,16 @@ dialog h2 { font-size: 1.2rem; margin-bottom: 6px; }
   }
 
   function zeige(bereich) {
-    for (const id of ['anm-laden', 'anm-stoerung', 'anm-buero', 'anm-halle']) $(id).hidden = id !== bereich;
+    for (const id of ['anm-laden', 'anm-stoerung', 'anm-buero', 'anm-halle', 'anm-zf']) $(id).hidden = id !== bereich;
+    document.querySelector('.anmeldung-karte').classList.toggle('zf-weit', bereich === 'anm-zf' && !$('zf-neu').hidden);
     const hier = adresse();
     const titel = hier === 'halle' ? 'App für Produktionsmitarbeiter' : hier === 'scanner' ? 'Scanner' : hier === 'pl' ? 'Produktionsleitung' : 'Büro';
     $('anm-untertitel').textContent = titel;
     document.title = 'MINIATOURING ERP – ' + titel;
   }
   function formularZeigen(hinweis) {
+    if (zf) { abmelden(zf.s.access_token); zf = null; }
+    zfLeeren();
     const halle = inHalle();
     if (halle) {
       const eigen = speicher(SPEICHER.geraet) === 'eigen';
@@ -509,14 +586,23 @@ dialog h2 { font-size: 1.2rem; margin-bottom: 6px; }
     $('anm-stoerung-text').textContent = fehler && fehler.message === 'laden' ? TEXT.laden : TEXT.netz;
     zeige('anm-stoerung');
   }
+  function neuAnmelden(sitzung, hint) {
+    if (hint !== 'sitzung') abmelden(sitzung.s.access_token);
+    speicher(sitzung.k, null);
+    formularZeigen((sitzung.k === BUERO_SITZUNG) !== inHalle() ? TEXT.neu_anmelden[hint] || TEXT.neu_anmelden[''] : '');
+  }
   async function laden(sitzung, zweiterVersuch) {
     zeige('anm-laden');
     try {
       const ergebnis = await programmStarten(sitzung);
       if (ergebnis === 'kein_zugang') {
+        const st = sitzung.k === BUERO_SITZUNG ? await standHolen(sitzung.s.access_token) : null;
+        if (st && (st.noetig === 'code' || st.noetig === 'einrichten')) { neuAnmelden(sitzung, st.noetig); return; }
         speicher(sitzung.k, null);
         await cacheLeeren();
         formularZeigen(TEXT.kein_zugang);
+      } else if (ergebnis.indexOf('mtr75:') === 0) {
+        neuAnmelden(sitzung, ergebnis.slice(6));
       } else if (ergebnis === 'abgelaufen') {
         const neu = zweiterVersuch ? null : await auffrischen(sitzung.k, true);
         if (neu) await laden({ k: sitzung.k, s: neu }, true);
@@ -549,8 +635,176 @@ dialog h2 { font-size: 1.2rem; margin-bottom: 6px; }
       return;
     }
     $('anmelde-passwort').value = '';
+    zeige('anm-laden');
+    await zweiterSchritt(a.daten);
+  }
+  async function bueroWeiter(daten) {
+    zf = null;
+    zfLeeren();
+    const s = sitzungSchreiben(BUERO_SITZUNG, daten);
     if (!adresse()) { try { window.sessionStorage.setItem(UEBERGABE, JSON.stringify({ art: 'buero' })); } catch (x) {  } }
-    await laden({ k: BUERO_SITZUNG, s: sitzungSchreiben(BUERO_SITZUNG, a.daten) });
+    zeige('anm-laden');
+    try { await senden('/rest/v1/rpc/buero_anmeldung_melden', { p_geraet: geraetKennung(), p_beschreibung: geraetBeschreibung() }, s.access_token, 'POST', FRIST.melden); } catch (x) {  }
+    await laden({ k: BUERO_SITZUNG, s });
+  }
+
+  let zf = null;
+  async function standHolen(token) {
+    try {
+      const a = await senden('/rest/v1/rpc/zwei_faktor_stand', {}, token);
+      return a.ok && a.daten && typeof a.daten === 'object' && !Array.isArray(a.daten) ? a.daten : null;
+    } catch (e) { return null; }
+  }
+  async function zweiterSchritt(daten) {
+    const st = await standHolen(daten.access_token);
+    const noetig = st && st.noetig;
+    const geraete = st && Array.isArray(st.geraete) ? st.geraete.filter((g) => g && g.id) : [];
+    if (noetig === 'code' && !geraete.length) {
+      try {
+        const u = await senden('/auth/v1/user', null, daten.access_token, 'GET');
+        for (const f of (u.daten && u.daten.factors) || []) if (f && f.status === 'verified' && f.factor_type === 'totp') geraete.push({ id: f.id, name: f.friendly_name });
+      } catch (x) {  }
+    }
+    if (noetig === 'code' && geraete.length) {
+      zf = { s: daten, geraete, spaeter: false };
+      const wahl = $('zf-geraet');
+      wahl.textContent = '';
+      for (const g of geraete) {
+        const o = document.createElement('option');
+        o.value = g.id;
+        o.textContent = g.name || 'Gerät';
+        wahl.append(o);
+      }
+      const zuletzt = speicher(SPEICHER.zfGeraet);
+      wahl.value = geraete.some((g) => g.id === zuletzt) ? zuletzt : geraete[0].id;
+      zfAnsicht('code');
+    } else if (noetig === 'einrichten' || (noetig !== 'code' && st && st.darf_spaeter === true)) {
+      zf = { s: daten, geraete: [], spaeter: noetig !== 'einrichten' };
+      if (zf.spaeter) zfAnsicht('frage'); else await zfEinrichten();
+    } else await bueroWeiter(daten);
+  }
+  function zfAnsicht(art) {
+    zf.art = art;
+    const code = art === 'code';
+    const neu = art === 'neu';
+    const ohneEingabe = art === 'frage' || art === 'nochmal';
+    $('zf-titel').textContent = code || art === 'frage' ? 'Anmeldung mit Code' : 'Gerät einrichten';
+    $('zf-text').textContent = code ? TEXT.zf_code : art === 'frage' ? TEXT.zf_frage : neu ? (zf.spaeter ? '' : TEXT.zf_pflicht + ' ') + TEXT.zf_neu : '';
+    $('zf-text').hidden = !$('zf-text').textContent;
+    $('zf-neu').hidden = !neu;
+    $('zf-eingabe').hidden = ohneEingabe;
+    $('zf-wahl').hidden = !code || zf.geraete.length < 2;
+    $('zf-knopf').textContent = code ? 'Anmelden' : 'Bestätigen';
+    $('zf-jetzt').hidden = !ohneEingabe;
+    $('zf-jetzt').textContent = art === 'nochmal' ? 'Noch einmal versuchen' : 'Jetzt einrichten';
+    $('zf-spaeter').hidden = !zf.spaeter;
+    $('zf-abbrechen').hidden = zf.spaeter;
+    $('zf-hilfe').textContent = code ? TEXT.zf_hilfe_code : TEXT.zf_hilfe_neu;
+    $('zf-code').value = '';
+    zfFehler('');
+    zeige('anm-zf');
+    if (code) { try { $('zf-code').focus(); } catch (e) {  } }
+  }
+  function zfFehler(t) {
+    $('zf-fehler').textContent = t || '';
+    $('zf-fehler').hidden = !t;
+  }
+  function zfLeeren() {
+    $('zf-qr').removeAttribute('src');
+    $('zf-schluessel').textContent = '';
+    $('zf-link').removeAttribute('href');
+    $('zf-code').value = '';
+  }
+  function qrBild(svg) {
+    let t = String(svg);
+    if (/^data:image\//.test(t)) return t;
+    const kopf = (t.match(/<svg\b[^>]*>/) || [''])[0];
+    const b = kopf.match(/\swidth="([\d.]+)"/);
+    const h = kopf.match(/\sheight="([\d.]+)"/);
+    if (b && h && !/viewBox/i.test(kopf)) t = t.replace('<svg', '<svg viewBox="0 0 ' + b[1] + ' ' + h[1] + '"');
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(t);
+  }
+  async function zfEinrichten() {
+    const mein = zf;
+    const knopf = $('zf-jetzt');
+    if (!mein || knopf.disabled) return;
+    knopf.disabled = true;
+    zfFehler('');
+    const token = mein.s.access_token;
+    let n = null;
+    try {
+      const u = await senden('/auth/v1/user', null, token, 'GET');
+      for (const f of (u.daten && u.daten.factors) || []) {
+        if (f && f.id && f.status === 'unverified') await senden('/auth/v1/factors/' + encodeURIComponent(f.id), null, token, 'DELETE');
+      }
+      const d = new Date();
+      const name = 'Handy ' + zweistellig(d.getDate()) + '.' + zweistellig(d.getMonth() + 1) + '.' + d.getFullYear() + ' ' + zweistellig(d.getHours()) + ':' + zweistellig(d.getMinutes());
+      n = await senden('/auth/v1/factors', { factor_type: 'totp', friendly_name: name, issuer: 'MINIATOURING ERP' }, token);
+      if (!n.ok && fehlerCode(n) === 'mfa_factor_name_conflict') n = await senden('/auth/v1/factors', { factor_type: 'totp', friendly_name: name + ':' + zweistellig(d.getSeconds()), issuer: 'MINIATOURING ERP' }, token);
+    } catch (x) { n = null; }
+    knopf.disabled = false;
+    if (zf !== mein) return;
+    if (n && (n.status === 401 || n.status === 403)) { formularZeigen(TEXT.neu_anmelden['']); return; }
+    const t = n && n.ok && n.daten && n.daten.id && n.daten.totp;
+    if (!t || !t.secret) {
+      zfAnsicht('nochmal');
+      zfFehler(n ? TEXT.zf_einrichten_fehler : TEXT.netz);
+      return;
+    }
+    mein.faktor = n.daten.id;
+    $('zf-qr').hidden = !t.qr_code;
+    if (t.qr_code) $('zf-qr').src = qrBild(t.qr_code);
+    $('zf-schluessel').textContent = String(t.secret).replace(/\s/g, '').replace(/(.{4})(?=.)/g, '$1 ');
+    const link = $('zf-link');
+    link.hidden = !/^otpauth:\/\//i.test(String(t.uri || ''));
+    if (link.hidden) link.removeAttribute('href'); else link.href = t.uri;
+    zfAnsicht('neu');
+  }
+  async function zfPruefen(e) {
+    e.preventDefault();
+    const mein = zf;
+    const knopf = $('zf-knopf');
+    if (!mein || knopf.disabled || (mein.art !== 'code' && mein.art !== 'neu')) return;
+    const code = $('zf-code').value.replace(/\D/g, '');
+    if (code.length !== 6) { zfFehler(TEXT.zf_ziffern); $('zf-code').focus(); return; }
+    const faktor = mein.art === 'code' ? $('zf-geraet').value : mein.faktor;
+    const pfad = '/auth/v1/factors/' + encodeURIComponent(faktor);
+    knopf.disabled = true;
+    zfFehler('');
+    let v = null;
+    try {
+      const c = await senden(pfad + '/challenge', {}, mein.s.access_token);
+      v = c.ok && c.daten && c.daten.id ? await senden(pfad + '/verify', { challenge_id: c.daten.id, code }, mein.s.access_token) : c;
+    } catch (x) { v = null; }
+    knopf.disabled = false;
+    if (zf !== mein) return;
+    if (v && v.ok && v.daten && v.daten.access_token) {
+      speicher(SPEICHER.zfGeraet, faktor);
+      await bueroWeiter(v.daten);
+      return;
+    }
+    $('zf-code').value = '';
+    if (v && (v.status === 401 || v.status === 403)) { zf = null; formularZeigen(TEXT.neu_anmelden['']); return; }
+    if (v && v.status === 404) { formularZeigen(TEXT.zf_geraet_weg); return; }
+    const k = fehlerCode(v);
+    zfFehler(!v ? TEXT.netz : k === 'mfa_verification_failed' ? TEXT.zf_falsch : k === 'mfa_challenge_expired' ? TEXT.zf_abgelaufen : v.status === 429 ? TEXT.zf_zuviel : TEXT.zf_fehler);
+    $('zf-code').focus();
+  }
+  async function zfSpaeter() {
+    const mein = zf;
+    if (!mein) return;
+    zf = null;
+    zeige('anm-laden');
+    if (mein.faktor) { try { await senden('/auth/v1/factors/' + encodeURIComponent(mein.faktor), null, mein.s.access_token, 'DELETE', FRIST.melden); } catch (x) {  } }
+    await bueroWeiter(mein.s);
+  }
+
+  function geraetBeschreibung() {
+    const ua = String(navigator.userAgent || '');
+    const ipad = /iPad/.test(ua) || (/Macintosh/.test(ua) && Number(navigator.maxTouchPoints) > 1);
+    const geraet = /iPhone/.test(ua) ? 'iPhone' : ipad ? 'iPad' : /Android/.test(ua) ? 'Android' : /Mac OS X|Macintosh/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : 'unbekanntem Gerät';
+    const browser = /Edg\//.test(ua) ? 'Edge' : /OPR\/|Opera/.test(ua) ? 'Opera' : /Firefox\/|FxiOS/.test(ua) ? 'Firefox' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
+    return (browser + ' auf ' + geraet + (alsApp() ? ' (vom Home-Bildschirm)' : '')).slice(0, 200);
   }
   function geraetKennung() {
     let k = speicher(SPEICHER.geraetKennung);
@@ -609,6 +863,11 @@ dialog h2 { font-size: 1.2rem; margin-bottom: 6px; }
 
   $('anm-buero').addEventListener('submit', bueroAnmelden);
   $('anm-halle').addEventListener('submit', halleAnmelden);
+  $('anm-zf').addEventListener('submit', zfPruefen);
+  $('zf-jetzt').addEventListener('click', zfEinrichten);
+  $('zf-spaeter').addEventListener('click', zfSpaeter);
+  $('zf-abbrechen').addEventListener('click', () => { formularZeigen(); $('anmelde-passwort').focus(); });
+  $('zf-code').addEventListener('input', (e) => { const d = e.target.value.replace(/\D/g, '').slice(0, 6); if (d !== e.target.value) e.target.value = d; });
   $('anm-nochmal').addEventListener('click', beginnen);
   window.addEventListener('hashchange', () => {
     adresseMerken();
