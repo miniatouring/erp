@@ -569,7 +569,7 @@ dialog h2 { font-size: 1.2rem; margin-bottom: 6px; }
     document.title = 'MINIATOURING ERP – ' + titel;
   }
   function formularZeigen(hinweis) {
-    if (zf) { abmelden(zf.s.access_token); zf = null; }
+    if (zf) { zfBeenden(zf); zf = null; }
     zfLeeren();
     const halle = inHalle();
     if (halle) {
@@ -649,6 +649,33 @@ dialog h2 { font-size: 1.2rem; margin-bottom: 6px; }
   }
 
   let zf = null;
+  function zfFrist(mein, daten) {
+    const n = Number(daten && daten.expires_in);
+    mein.bis = Date.now() + Math.max(0, (n > 0 ? n : 3600) - 60) * 1000;
+  }
+  async function zfErneuern(mein) {
+    if (mein.weg || !mein.s || !mein.s.refresh_token) return false;
+    const a = await senden('/auth/v1/token?grant_type=refresh_token', { refresh_token: mein.s.refresh_token });
+    if (a.ok && a.daten && a.daten.access_token) { mein.s = a.daten; zfFrist(mein, a.daten); return true; }
+    if (a.status >= 400 && a.status < 500) { mein.weg = true; return false; }
+    throw new Error('netz');
+  }
+  async function zfMitZugang(mein, f) {
+    let erneuert = false;
+    if (!(mein.bis > Date.now())) {
+      if (!(await zfErneuern(mein))) return { ok: false, status: 401, daten: null };
+      erneuert = true;
+    }
+    const a = await f(mein.s.access_token);
+    if (erneuert || !a || (a.status !== 401 && a.status !== 403)) return a;
+    if (!(await zfErneuern(mein))) return a;
+    return f(mein.s.access_token);
+  }
+  function zfBeenden(mein) {
+    if (mein.weg) return;
+    if (mein.bis > Date.now()) { abmelden(mein.s.access_token); return; }
+    zfErneuern(mein).then((ok) => { if (ok) abmelden(mein.s.access_token); }, () => {  });
+  }
   async function standHolen(token) {
     try {
       const a = await senden('/rest/v1/rpc/zwei_faktor_stand', {}, token);
@@ -667,6 +694,7 @@ dialog h2 { font-size: 1.2rem; margin-bottom: 6px; }
     }
     if (noetig === 'code' && geraete.length) {
       zf = { s: daten, geraete, spaeter: false };
+      zfFrist(zf, daten);
       const wahl = $('zf-geraet');
       wahl.textContent = '';
       for (const g of geraete) {
@@ -680,6 +708,7 @@ dialog h2 { font-size: 1.2rem; margin-bottom: 6px; }
       zfAnsicht('code');
     } else if (noetig === 'einrichten' || (noetig !== 'code' && st && st.darf_spaeter === true)) {
       zf = { s: daten, geraete: [], spaeter: noetig !== 'einrichten' };
+      zfFrist(zf, daten);
       if (zf.spaeter) zfAnsicht('frage'); else await zfEinrichten();
     } else await bueroWeiter(daten);
   }
@@ -730,17 +759,19 @@ dialog h2 { font-size: 1.2rem; margin-bottom: 6px; }
     if (!mein || knopf.disabled) return;
     knopf.disabled = true;
     zfFehler('');
-    const token = mein.s.access_token;
     let n = null;
     try {
-      const u = await senden('/auth/v1/user', null, token, 'GET');
-      for (const f of (u.daten && u.daten.factors) || []) {
-        if (f && f.id && f.status === 'unverified') await senden('/auth/v1/factors/' + encodeURIComponent(f.id), null, token, 'DELETE');
-      }
-      const d = new Date();
-      const name = 'Handy ' + zweistellig(d.getDate()) + '.' + zweistellig(d.getMonth() + 1) + '.' + d.getFullYear() + ' ' + zweistellig(d.getHours()) + ':' + zweistellig(d.getMinutes());
-      n = await senden('/auth/v1/factors', { factor_type: 'totp', friendly_name: name, issuer: 'MINIATOURING ERP' }, token);
-      if (!n.ok && fehlerCode(n) === 'mfa_factor_name_conflict') n = await senden('/auth/v1/factors', { factor_type: 'totp', friendly_name: name + ':' + zweistellig(d.getSeconds()), issuer: 'MINIATOURING ERP' }, token);
+      n = await zfMitZugang(mein, async (token) => {
+        const u = await senden('/auth/v1/user', null, token, 'GET');
+        for (const f of (u.daten && u.daten.factors) || []) {
+          if (f && f.id && f.status === 'unverified') await senden('/auth/v1/factors/' + encodeURIComponent(f.id), null, token, 'DELETE');
+        }
+        const d = new Date();
+        const name = 'Handy ' + zweistellig(d.getDate()) + '.' + zweistellig(d.getMonth() + 1) + '.' + d.getFullYear() + ' ' + zweistellig(d.getHours()) + ':' + zweistellig(d.getMinutes());
+        let r = await senden('/auth/v1/factors', { factor_type: 'totp', friendly_name: name, issuer: 'MINIATOURING ERP' }, token);
+        if (!r.ok && fehlerCode(r) === 'mfa_factor_name_conflict') r = await senden('/auth/v1/factors', { factor_type: 'totp', friendly_name: name + ':' + zweistellig(d.getSeconds()), issuer: 'MINIATOURING ERP' }, token);
+        return r;
+      });
     } catch (x) { n = null; }
     knopf.disabled = false;
     if (zf !== mein) return;
@@ -773,8 +804,10 @@ dialog h2 { font-size: 1.2rem; margin-bottom: 6px; }
     zfFehler('');
     let v = null;
     try {
-      const c = await senden(pfad + '/challenge', {}, mein.s.access_token);
-      v = c.ok && c.daten && c.daten.id ? await senden(pfad + '/verify', { challenge_id: c.daten.id, code }, mein.s.access_token) : c;
+      v = await zfMitZugang(mein, async (token) => {
+        const c = await senden(pfad + '/challenge', {}, token);
+        return c.ok && c.daten && c.daten.id ? senden(pfad + '/verify', { challenge_id: c.daten.id, code }, token) : c;
+      });
     } catch (x) { v = null; }
     knopf.disabled = false;
     if (zf !== mein) return;
@@ -795,6 +828,7 @@ dialog h2 { font-size: 1.2rem; margin-bottom: 6px; }
     if (!mein) return;
     zf = null;
     zeige('anm-laden');
+    try { if (!(mein.bis > Date.now())) await zfErneuern(mein); } catch (x) {  }
     if (mein.faktor) { try { await senden('/auth/v1/factors/' + encodeURIComponent(mein.faktor), null, mein.s.access_token, 'DELETE', FRIST.melden); } catch (x) {  } }
     await bueroWeiter(mein.s);
   }
